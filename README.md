@@ -88,7 +88,7 @@ Pass exactly one media source to each method. Use `{ id }` for uploaded media or
 #### Voice notes
 
 ```ts
-const { id } = await wa.uploadMedia(oggOpusMonoBytes, "audio/ogg; codecs=opus")
+const { id } = await wa.uploadMedia(oggOpusMonoBytes, "audio/ogg")
 await wa.sendAudio(to, { id }, { voice: true })
 await wa.sendAudio(to, { url: "https://example.com/voice.ogg" }, { voice: true })
 ```

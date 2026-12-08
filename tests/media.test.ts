@@ -39,7 +39,7 @@ describe("Media Management", () => {
     "audio/amr",
     "audio/mpeg",
     "audio/mp4",
-    "audio/ogg; codecs=opus",
+    "audio/ogg",
     "image/jpeg",
     "image/png",
     "image/webp",
