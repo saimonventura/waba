@@ -88,6 +88,41 @@ describe("Media Management", () => {
     },
   )
 
+  it.each(["", "  ", undefined, "áudio/ogg"])(
+    "should preserve the original Blob MIME with validation disabled (requested MIME %j)",
+    async (mimeType) => {
+      const mock = mockFetch({ id: "media-id-456" })
+      const client = createClient()
+      const original = new Blob([new Uint8Array([1])], { type: "image/jpeg" })
+
+      await Reflect.apply(client.uploadMedia, client, [original, mimeType])
+
+      const body: FormData = mock.mock.calls[0][1].body
+      expect(body.get("type")).toBe(String(mimeType))
+      expect(body.get("file")).toMatchObject({ type: original.type })
+    },
+  )
+
+  it("should forward an empty MIME for byte uploads with validation disabled", async () => {
+    const mock = mockFetch({ id: "media-id-456" })
+
+    await createClient().uploadMedia(new Uint8Array([1]), "")
+
+    const body: FormData = mock.mock.calls[0][1].body
+    expect(body.get("type")).toBe("")
+  })
+
+  it("should upload only the bytes in a Uint8Array subarray", async () => {
+    const mock = mockFetch({ id: "media-id-456" })
+    const bytes = new Uint8Array([9, 1, 2, 3, 9]).subarray(1, 4)
+
+    await createClient().uploadMedia(bytes, "image/jpeg")
+
+    const body: FormData = mock.mock.calls[0][1].body
+    const file = body.get("file") as Blob
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]))
+  })
+
   it("should reject a blank MIME when validation is enabled", async () => {
     const mock = mockFetch({ id: "media-id-456" })
     const client = new WhatsApp({ phoneNumberId: PHONE_ID, accessToken: TOKEN, validate: true })

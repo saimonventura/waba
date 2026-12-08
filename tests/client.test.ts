@@ -167,6 +167,15 @@ describe("WhatsApp Client", () => {
     expect(parseFetchBody(mock).audio).toEqual({ id: "audio-id" })
   })
 
+  it("should require boolean true to send a voice note", async () => {
+    const mock = mockFetch(SUCCESS)
+    const client = createClient()
+
+    await Reflect.apply(client.sendAudio, client, ["5511999999999", { id: "audio-id" }, { voice: "yes" }])
+
+    expect(parseFetchBody(mock).audio).toEqual({ id: "audio-id" })
+  })
+
   // ── sendVideo ──
 
   it("should send video with caption", async () => {
@@ -282,6 +291,25 @@ describe("WhatsApp Client", () => {
     await createClient().sendAudio("5511999999999", source)
 
     expect(parseFetchBody(mock).audio).toEqual({ link: source.url })
+  })
+
+  it("should identify an explicitly undefined URL as the invalid media field", async () => {
+    const mock = mockFetch(SUCCESS)
+    const client = new WhatsApp({ phoneNumberId: PHONE_ID, accessToken: TOKEN, validate: true })
+    const source = { id: "media-id", url: undefined }
+
+    await expect(client.sendAudio("5511999999999", source))
+      .rejects.toMatchObject({ name: "ValidationError", field: "media.url" })
+    expect(mock).not.toHaveBeenCalled()
+  })
+
+  it("should forward a 1025-character caption with validation disabled", async () => {
+    const mock = mockFetch(SUCCESS)
+    const caption = "a".repeat(1025)
+
+    await createClient().sendImage("5511999999999", { id: "media-id" }, caption)
+
+    expect(parseFetchBody(mock).image).toEqual({ id: "media-id", caption })
   })
 
   it.each([

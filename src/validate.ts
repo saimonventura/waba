@@ -7,6 +7,7 @@ import type { MediaSource } from "./types.js"
 export const LIMITS = {
   TEXT_BODY: 4096,
   INTERACTIVE_BODY: 1024,
+  MEDIA_CAPTION: 1024,
   BUTTON_TITLE: 20,
   BUTTON_ID: 256,
   BUTTONS_MAX: 3,
@@ -59,7 +60,7 @@ export function validateMediaSource(media: MediaSource): void {
     return
   }
 
-  if ("id" in media && media.id !== undefined) {
+  if ("id" in media && media.id !== undefined && media.url !== undefined) {
     throw new ValidationError("Media requires exactly one of id or url", "media", 0)
   }
 
@@ -75,7 +76,8 @@ export function validateMediaSource(media: MediaSource): void {
 }
 
 export function validateMediaCaption(caption?: string): void {
-  const limit = 1024
+  const limit = LIMITS.MEDIA_CAPTION
+  // Count Unicode code points so a supplementary character counts once.
   if (caption && [...caption].length > limit) {
     throw new ValidationError(`Media caption exceeds ${limit} characters`, "caption", limit)
   }

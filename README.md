@@ -93,7 +93,7 @@ await wa.sendAudio(to, { id }, { voice: true })
 await wa.sendAudio(to, { url: "https://example.com/voice.ogg" }, { voice: true })
 ```
 
-`sendAudio` sends `type: "audio"` with `audio.voice: true` alongside `audio.id` or `audio.link` in the Graph `/messages` payload. Omitting `voice` or setting it to `false` sends basic audio and leaves the field out of the payload. Meta requires an `.ogg` file encoded as mono Opus and lists a 16 MB maximum. WhatsApp displays a download icon above 512 KB. The audio guide specifies the size limit and lists no separate duration limit. [Meta audio messages](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/audio-messages/)
+`sendAudio` sends `type: "audio"` with `audio.voice: true` alongside `audio.id` or `audio.link` in the Graph `/messages` payload. Omitting `voice` or setting it to `false` sends basic audio and leaves the field out of the payload. Meta requires an `.ogg` file encoded as mono Opus and lists a 16 MB maximum. WhatsApp displays a download icon above 512 KB. The audio guide specifies the size limit and lists no separate duration limit. [Meta audio messages](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/audio-messages/) · [Meta audio by URL](https://www.postman.com/meta/whatsapp-business-platform/request/juzqcg2/send-audio-message-by-url)
 
 ### Location & Contacts
 
@@ -376,7 +376,7 @@ const bytes = await wa.downloadMedia(url)
 await wa.deleteMedia(id)
 ```
 
-`uploadMedia` accepts `Uint8Array` or `Blob` and uses the supplied MIME type for the multipart file. For uploads and sends, Meta documents the following formats and size limits. [Supported media types](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media#supported-media-types)
+`uploadMedia` accepts `Uint8Array` or `Blob` and uses the supplied MIME type for the multipart file. When the supplied MIME type is missing, blank, or cannot be set on a `Blob`, the Blob keeps its original type. For uploads and sends, Meta documents the following formats and size limits. [Supported media types](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media#supported-media-types)
 
 | Message type | MIME types | Maximum size |
 | --- | --- | --- |
@@ -386,7 +386,7 @@ await wa.deleteMedia(id)
 | Document | `text/plain`, `application/pdf`, `application/msword`, `application/vnd.ms-excel`, `application/vnd.ms-powerpoint`, and the Open XML MIME types for `.docx`, `.xlsx`, `.pptx` | 100 MB |
 | Sticker | `image/webp` | 100 KB static, 500 KB animated |
 
-With `validate: true`, the SDK checks the source, caption length and presence of an upload MIME type. Graph validates the actual file, including its format, codec and size. For hosted media, Graph reads the MIME type from the hosted response.
+With `validate: true`, the SDK requires a single media source, checks caption length, and requires an upload MIME type. Graph validates the actual file, including its format, codec and size.
 
 ## Webhooks
 

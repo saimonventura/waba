@@ -586,15 +586,21 @@ export class WhatsApp {
 
   // ── Media Management ──
 
-  /** Upload bytes using `mimeType` for the multipart file, including any codec parameters. */
+  /** Upload bytes using the supplied multipart MIME type, including any codec parameters. */
   async uploadMedia(file: Uint8Array | Blob, mimeType: string): Promise<MediaUploadResult> {
-    if (this.validate && (typeof mimeType !== "string" || !mimeType.trim())) {
+    const hasMimeType = typeof mimeType === "string" && mimeType.trim() !== ""
+    if (this.validate && !hasMimeType) {
       throw new ValidationError("Media MIME type is required", "mimeType", 0)
     }
 
     let blob: Blob
     if (file instanceof Blob) {
-      blob = file.type === mimeType ? file : file.slice(0, file.size, mimeType)
+      blob = file
+      if (hasMimeType && file.type !== mimeType) {
+        const typedFile = file.slice(0, file.size, mimeType)
+        // Blob clears the type when it contains characters outside printable ASCII.
+        if (typedFile.type) blob = typedFile
+      }
     } else {
       blob = new Blob([file as BlobPart], { type: mimeType })
     }
