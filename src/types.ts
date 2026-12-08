@@ -25,6 +25,16 @@ export interface SendMessageOptions {
   signal?: AbortSignal;
 }
 
+export interface SendAudioOptions {
+  /**
+   * Send an Ogg/Opus mono file as a voice note (`audio.voice: true`).
+   * Audio files are limited to 16 MB. Voice notes over 512 KB show a download icon.
+   * Omit this option or set it to `false` to send basic audio.
+   * @see https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/audio-messages/
+   */
+  voice?: boolean;
+}
+
 export interface InteractiveOptions {
   header?: string;
   footer?: string;

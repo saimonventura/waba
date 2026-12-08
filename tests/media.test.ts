@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { WhatsApp } from "../src/client.js"
 import { WhatsAppError } from "../src/errors.js"
+import { ValidationError } from "../src/validate.js"
 
 const PHONE_ID = "123456789"
 const TOKEN = "test-token"
@@ -33,19 +34,66 @@ describe("Media Management", () => {
 
   // ── uploadMedia ──
 
-  it("should upload media with FormData", async () => {
+  it.each([
+    "audio/aac",
+    "audio/amr",
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/ogg; codecs=opus",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "video/mp4",
+    "video/3gpp",
+    "text/plain",
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ])("should upload %s with matching MIME in FormData", async (mimeType) => {
     const mock = mockFetch({ id: "media-id-456" })
     const client = createClient()
 
     const data = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
-    const result = await client.uploadMedia(data, "image/jpeg")
+    const result = await client.uploadMedia(data, mimeType)
 
     expect(parseFetchUrl(mock)).toBe(`${BASE_URL}/${PHONE_ID}/media`)
     expect(mock.mock.calls[0][1].method).toBe("POST")
-    // body should be FormData (not JSON-stringified)
-    const body = mock.mock.calls[0][1].body
+    const body: FormData = mock.mock.calls[0][1].body
     expect(body).toBeInstanceOf(FormData)
+    expect(body.get("messaging_product")).toBe("whatsapp")
+    expect(body.get("type")).toBe(mimeType)
+    expect(body.get("file")).toMatchObject({ type: mimeType, size: data.byteLength })
+    expect(mock.mock.calls[0][1].headers).not.toHaveProperty("Content-Type")
     expect(result).toEqual({ id: "media-id-456" })
+  })
+
+  it.each(["", "application/octet-stream", "audio/ogg; codecs=opus"])(
+    "should use the explicit upload MIME and preserve Blob bytes (original MIME %j)",
+    async (originalMime) => {
+      const mock = mockFetch({ id: "media-id-456" })
+      const bytes = new Uint8Array([0x4f, 0x67, 0x67, 0x53])
+      const mimeType = "audio/ogg; codecs=opus"
+
+      await createClient().uploadMedia(new Blob([bytes], { type: originalMime }), mimeType)
+
+      const body: FormData = mock.mock.calls[0][1].body
+      const file = body.get("file") as Blob
+      expect(body.get("type")).toBe(mimeType)
+      expect(file.type).toBe(mimeType)
+      expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes)
+    },
+  )
+
+  it("should reject a blank MIME when validation is enabled", async () => {
+    const mock = mockFetch({ id: "media-id-456" })
+    const client = new WhatsApp({ phoneNumberId: PHONE_ID, accessToken: TOKEN, validate: true })
+
+    await expect(client.uploadMedia(new Uint8Array([1]), " ")).rejects.toThrow(ValidationError)
+    expect(mock).not.toHaveBeenCalled()
   })
 
   // ── getMediaUrl ──

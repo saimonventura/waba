@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { WhatsApp } from "../src/client.js"
 import { WhatsAppError } from "../src/errors.js"
+import { ValidationError } from "../src/validate.js"
 
 const PHONE_ID = "123456789"
 const TOKEN = "test-token"
@@ -140,6 +141,32 @@ describe("WhatsApp Client", () => {
     expect(body.audio).toEqual({ link: "https://example.com/audio.ogg" })
   })
 
+  it.each([
+    { via: "ID", source: { id: "audio-id" }, audio: { id: "audio-id", voice: true } },
+    { via: "link", source: { url: "https://example.com/voice.ogg" }, audio: { link: "https://example.com/voice.ogg", voice: true } },
+  ])("should send a voice note by $via", async ({ via, source, audio }) => {
+    const mock = mockFetch(SUCCESS)
+
+    await createClient().sendAudio("5511999999999", source, { voice: true })
+
+    expect(parseFetchUrl(mock)).toBe(BASE_URL)
+    expect(parseFetchBody(mock), `voice note by ${via}`).toEqual({
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: "5511999999999",
+      type: "audio",
+      audio,
+    })
+  })
+
+  it.each([undefined, {}, { voice: false }])("should send basic audio by ID with options %j", async (options) => {
+    const mock = mockFetch(SUCCESS)
+
+    await createClient().sendAudio("5511999999999", { id: "audio-id" }, options)
+
+    expect(parseFetchBody(mock).audio).toEqual({ id: "audio-id" })
+  })
+
   // ── sendVideo ──
 
   it("should send video with caption", async () => {
@@ -191,6 +218,85 @@ describe("WhatsApp Client", () => {
     const body = parseFetchBody(mock)
     expect(body.type).toBe("sticker")
     expect(body.sticker).toEqual({ id: "sticker-id" })
+  })
+
+  it.each([
+    { method: "sendImage", type: "image", link: "http://example.com/media.webp" },
+    { method: "sendAudio", type: "audio", link: "https://example.com/media.m4a" },
+    { method: "sendVideo", type: "video", link: "https://example.com/media.3gp" },
+    { method: "sendDocument", type: "document", link: "https://example.com/media.pdf" },
+    { method: "sendSticker", type: "sticker", link: "https://example.com/media.webp" },
+  ] as const)("should send $type by link without copying extra source fields", async ({ method, type, link }) => {
+    const mock = mockFetch(SUCCESS)
+    const client = new WhatsApp({ phoneNumberId: PHONE_ID, accessToken: TOKEN, validate: true })
+    const source = { url: link, id: undefined, filename: "unexpected.txt", caption: "Unexpected", mimeType: "text/plain" }
+
+    await client[method]("5511999999999", source)
+
+    expect(parseFetchBody(mock)[type]).toEqual({ link })
+  })
+
+  it.each([
+    { filename: "invoice.pdf", caption: undefined, fields: { filename: "invoice.pdf" } },
+    { filename: undefined, caption: "Invoice", fields: { caption: "Invoice" } },
+    { filename: "", caption: "", fields: {} },
+  ])("should serialize optional document fields independently ($fields)", async ({ filename, caption, fields }) => {
+    const mock = mockFetch(SUCCESS)
+
+    await createClient().sendDocument("5511999999999", { id: "document-id" }, filename, caption)
+
+    expect(parseFetchBody(mock).document).toEqual({ id: "document-id", ...fields })
+  })
+
+  it.each(["sendImage", "sendAudio", "sendVideo", "sendDocument", "sendSticker"] as const)(
+    "%s should reject simultaneous ID and URL when validation is enabled",
+    async (method) => {
+      const mock = mockFetch(SUCCESS)
+      const client = new WhatsApp({ phoneNumberId: PHONE_ID, accessToken: TOKEN, validate: true })
+      const source = { id: "media-id", url: "https://example.com/media" }
+
+      await expect(client[method]("5511999999999", source)).rejects.toThrow(ValidationError)
+      expect(mock).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    { source: {}, reason: "missing ID and URL" },
+    { source: { id: " " }, reason: "blank ID" },
+    { source: { url: " " }, reason: "blank URL" },
+    { source: { url: "/media.ogg" }, reason: "relative URL" },
+    { source: { url: "ftp://example.com/media.ogg" }, reason: "non-HTTP URL" },
+  ])("should reject $reason when validation is enabled", async ({ source }) => {
+    const mock = mockFetch(SUCCESS)
+    const client = new WhatsApp({ phoneNumberId: PHONE_ID, accessToken: TOKEN, validate: true })
+
+    await expect(client.sendAudio("5511999999999", source as Parameters<WhatsApp["sendAudio"]>[1]))
+      .rejects.toThrow(ValidationError)
+    expect(mock).not.toHaveBeenCalled()
+  })
+
+  it("should retain link precedence with validation disabled", async () => {
+    const mock = mockFetch(SUCCESS)
+    const source = { id: "media-id", url: "https://example.com/audio.mp3" }
+
+    await createClient().sendAudio("5511999999999", source)
+
+    expect(parseFetchBody(mock).audio).toEqual({ link: source.url })
+  })
+
+  it.each([
+    { type: "image", send: (client: WhatsApp, caption: string) => client.sendImage("5511999999999", { id: "media-id" }, caption) },
+    { type: "video", send: (client: WhatsApp, caption: string) => client.sendVideo("5511999999999", { id: "media-id" }, caption) },
+    { type: "document", send: (client: WhatsApp, caption: string) => client.sendDocument("5511999999999", { id: "media-id" }, undefined, caption) },
+  ])("should check the documented $type caption limit when validation is enabled", async ({ type, send }) => {
+    const mock = mockFetch(SUCCESS)
+    const client = new WhatsApp({ phoneNumberId: PHONE_ID, accessToken: TOKEN, validate: true })
+    const caption = "🌱".repeat(1024)
+
+    await send(client, caption)
+    expect(parseFetchBody(mock)[type]).toEqual({ id: "media-id", caption })
+    await expect(send(client, `${caption}x`)).rejects.toMatchObject({ name: "ValidationError", limit: 1024 })
+    expect(mock).toHaveBeenCalledTimes(1)
   })
 
   // ── sendLocation ──

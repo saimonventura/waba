@@ -2,6 +2,8 @@
 // @saimonventura/waba — Input validation for Meta's WhatsApp API limits
 // ---------------------------------------------------------------------------
 
+import type { MediaSource } from "./types.js"
+
 export const LIMITS = {
   TEXT_BODY: 4096,
   INTERACTIVE_BODY: 1024,
@@ -43,6 +45,40 @@ function checkLength(value: string, max: number, field: string): void {
 
 export function validateText(body: string): void {
   checkLength(body, LIMITS.TEXT_BODY, "Text body")
+}
+
+export function validateMediaSource(media: MediaSource): void {
+  if (!media || typeof media !== "object") {
+    throw new ValidationError("Media requires exactly one of id or url", "media", 0)
+  }
+
+  if (!("url" in media)) {
+    if (typeof media.id !== "string" || !media.id.trim()) {
+      throw new ValidationError("Media ID is required", "media.id", 0)
+    }
+    return
+  }
+
+  if ("id" in media && media.id !== undefined) {
+    throw new ValidationError("Media requires exactly one of id or url", "media", 0)
+  }
+
+  if (typeof media.url === "string") {
+    try {
+      const { protocol } = new URL(media.url)
+      if (protocol === "http:" || protocol === "https:") return
+    } catch {
+      // Use the same validation error for an invalid URL or unsupported protocol.
+    }
+  }
+  throw new ValidationError("Media URL must be an absolute HTTP or HTTPS URL", "media.url", 0)
+}
+
+export function validateMediaCaption(caption?: string): void {
+  const limit = 1024
+  if (caption && [...caption].length > limit) {
+    throw new ValidationError(`Media caption exceeds ${limit} characters`, "caption", limit)
+  }
 }
 
 export function validateInteractiveBody(body: string): void {
