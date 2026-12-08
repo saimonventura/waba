@@ -1,5 +1,5 @@
 import type {
-  WhatsAppConfig, MediaSource, SendMessageOptions, SendMessageResult,
+  WhatsAppConfig, MediaSource, SendAudioOptions, SendMessageOptions, SendMessageResult,
   InteractiveOptions, Button, ListSection, CTAAction, LocationData, ContactData,
   TemplateComponent, TemplateCreateRequest, TemplateUpdateRequest, MediaUploadResult, MediaUrlResult,
   BusinessProfile, PhoneInfo, ProductSection, AddressMessageOptions, FlowAction,
@@ -15,7 +15,10 @@ import type {
 } from "./types.js"
 import { WhatsAppError } from "./errors.js"
 import { verifyWebhook, parseWebhook, validateSignature, parseWebhookWithSignature } from "./webhook.js"
-import { validateText, validateButtons, validateList, validateCTA, validateInteractiveBody, validateHeaderFooter, ValidationError } from "./validate.js"
+import {
+  validateText, validateButtons, validateList, validateCTA, validateInteractiveBody,
+  validateHeaderFooter, validateMediaSource, validateMediaCaption, ValidationError,
+} from "./validate.js"
 import type { VerifyQuery } from "./webhook.js"
 import type { WebhookEvent } from "./types.js"
 
@@ -114,32 +117,40 @@ export class WhatsApp {
 
   // ── Messaging: Media ──
 
+  private mediaPayload(media: MediaSource, caption?: string) {
+    if (this.validate) {
+      validateMediaSource(media)
+      validateMediaCaption(caption)
+    }
+    const source = "url" in media ? { link: media.url } : { id: media.id }
+    return caption ? { ...source, caption } : source
+  }
+
   async sendImage(to: string, media: MediaSource, caption?: string): Promise<SendMessageResult> {
-    const image: any = "url" in media ? { link: media.url } : { id: media.id }
-    if (caption) image.caption = caption
+    const image = this.mediaPayload(media, caption)
     return this.sendMessage(to, "image", { image })
   }
 
-  async sendAudio(to: string, media: MediaSource): Promise<SendMessageResult> {
-    const audio = "url" in media ? { link: media.url } : { id: media.id }
+  /** Send basic audio or an Ogg/Opus voice note using an uploaded media ID or public URL. */
+  async sendAudio(to: string, media: MediaSource, options?: SendAudioOptions): Promise<SendMessageResult> {
+    const source = this.mediaPayload(media)
+    const audio = options?.voice === true ? { ...source, voice: true } : source
     return this.sendMessage(to, "audio", { audio })
   }
 
   async sendVideo(to: string, media: MediaSource, caption?: string): Promise<SendMessageResult> {
-    const video: any = "url" in media ? { link: media.url } : { id: media.id }
-    if (caption) video.caption = caption
+    const video = this.mediaPayload(media, caption)
     return this.sendMessage(to, "video", { video })
   }
 
   async sendDocument(to: string, media: MediaSource, filename?: string, caption?: string): Promise<SendMessageResult> {
-    const document: any = "url" in media ? { link: media.url } : { id: media.id }
-    if (filename) document.filename = filename
-    if (caption) document.caption = caption
+    const source = this.mediaPayload(media, caption)
+    const document = filename ? { ...source, filename } : source
     return this.sendMessage(to, "document", { document })
   }
 
   async sendSticker(to: string, media: MediaSource): Promise<SendMessageResult> {
-    const sticker = "url" in media ? { link: media.url } : { id: media.id }
+    const sticker = this.mediaPayload(media)
     return this.sendMessage(to, "sticker", { sticker })
   }
 
@@ -575,9 +586,26 @@ export class WhatsApp {
 
   // ── Media Management ──
 
+  /** Upload bytes using the supplied multipart MIME type, including any codec parameters. */
   async uploadMedia(file: Uint8Array | Blob, mimeType: string): Promise<MediaUploadResult> {
+    const hasMimeType = typeof mimeType === "string" && mimeType.trim() !== ""
+    if (this.validate && !hasMimeType) {
+      throw new ValidationError("Media MIME type is required", "mimeType", 0)
+    }
+
+    let blob: Blob
+    if (file instanceof Blob) {
+      blob = file
+      if (hasMimeType && file.type !== mimeType) {
+        const typedFile = file.slice(0, file.size, mimeType)
+        // Blob clears the type when it contains characters outside printable ASCII.
+        if (typedFile.type) blob = typedFile
+      }
+    } else {
+      blob = new Blob([file as BlobPart], { type: mimeType })
+    }
+
     const form = new FormData()
-    const blob = file instanceof Blob ? file : new Blob([file as BlobPart], { type: mimeType })
     form.append("file", blob, "file")
     form.append("messaging_product", "whatsapp")
     form.append("type", mimeType)
